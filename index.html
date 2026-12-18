@@ -106,6 +106,17 @@ h3{font-size:.9rem;margin:14px 0 4px;font-weight:600}
 .lb img{max-width:96vw;max-height:80vh;border-radius:12px}
 .lb p{color:#fff;margin:10px 16px 0;text-align:center}
 .lb button{position:absolute;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:1.5rem;width:46px;height:46px;border-radius:50%;cursor:pointer}
+.sub button{padding:9px 3px;font-size:.86rem}
+input[type=text].tin{border:0;background:transparent;font:inherit;color:inherit;padding:6px 4px;border-radius:8px;min-width:0}
+input[type=text].tin:focus{background:var(--bg)}
+.paper{width:100%;min-height:200px;resize:vertical;font:inherit;line-height:28px;color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:6px 14px 6px 24px;background-color:color-mix(in srgb,#ffe9a8 22%,var(--card));background-image:linear-gradient(90deg,transparent 15px,rgba(217,102,127,.5) 15px,rgba(217,102,127,.5) 16px,transparent 16px),repeating-linear-gradient(transparent,transparent 27px,var(--line2) 27px,var(--line2) 28px);background-attachment:local;box-shadow:0 3px 10px rgba(120,100,160,.12)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.dow{text-align:center;font-size:.72rem;color:var(--mute)}
+.dcell{aspect-ratio:1/1.1;border:1px solid var(--line);border-radius:12px;padding:3px 1px;font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;overflow:hidden}
+.dcell b{font-size:.85rem}.dcell span{font-size:.6rem;color:var(--mute);line-height:1.15}
+.dcell.today{outline:2px solid var(--acc)}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:.76rem;color:var(--mute);margin-top:10px}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-right:4px}
 </style>
 </head>
 <body>
@@ -120,6 +131,7 @@ h3{font-size:.9rem;margin:14px 0 4px;font-weight:600}
 <button class="tile" style="background:var(--c1)" onclick="tab(3)"><span>📚</span>Tài liệu<small>Môn học, link, file, ảnh</small></button>
 <div class="tile ghost"><span>➕</span>Mục mới<small>Sắp thêm</small></div>
 </div>
+<div class="card" id="sync" style="margin-top:14px"></div>
 <div class="card" style="margin-top:14px"><h2>💾 Sao lưu & chuyển dữ liệu</h2>
 <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="bkf" checked> Kèm file & hình ảnh (file sao lưu sẽ nặng hơn)</label>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" onclick="exportData()">⬇️ Tải bản sao lưu</button><label class="btn">⬆️ Khôi phục từ file<input type="file" accept=".json,application/json" hidden onchange="importData(this)"></label></div>
@@ -130,11 +142,15 @@ h3{font-size:.9rem;margin:14px 0 4px;font-weight:600}
 <div id="v3" hidden></div>
 </main>
 <div class="lb" id="lb" onclick="if(event.target===this)lbClose()"><img id="lbi" alt=""><p id="lbc"></p><button style="top:calc(env(safe-area-inset-top,0px) + 12px);right:12px" onclick="lbClose()" aria-label="Đóng">✕</button><button style="left:10px;top:50%" onclick="lbMove(-1)" aria-label="Ảnh trước">‹</button><button style="right:10px;top:50%" onclick="lbMove(1)" aria-label="Ảnh sau">›</button></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0/dist/umd/supabase.js"></script>
 <script>
+/* === CẤU HÌNH ĐỒNG BỘ (điền sau khi tạo project Supabase) === */
+var SB_URL="https://zfrppqycpwphzdpapdyu.supabase.co",SB_KEY="sb_publishable_qgswVA7OOtqwKHQYxHutkQ_qMhL7qw7";
+/* ============================================================ */
 var KEY="so-tay-v2",S={look:"bento",fx:"auto",bal:0,budget:0,cats:[{id:"c1",name:"Ăn uống",e:"🍜"},{id:"c2",name:"Cà phê & trà sữa",e:"🧋"},{id:"c3",name:"Đi lại",e:"🛵"},{id:"c4",name:"Mua sắm",e:"🛍️"},{id:"c5",name:"Giải trí",e:"🎬"}],exp:{},plans:{},customs:[]};
 try{var raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
-S.subs=S.subs||[];S.items=S.items||[];
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+S.subs=S.subs||[];S.items=S.items||[];S.free=S.free||{};S.notes=S.notes||{};
+function save(){S.ut=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof schedPush=="function")schedPush()}
 var EC=["🍜","🧋","🛵","🛍️","🎬","🏠","💊","🎁","📚","🐶","💄","🎮"],EP=["✈️","🏡","🎁","📚","💼","🎉","🌿","💪"],COL=["--c1","--c2","--c3","--c4","--c5"];
 function p2(n){return String(n).padStart(2,"0")}
 function fmt(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
@@ -157,28 +173,30 @@ function r1(){
   var wk='<div class="stat" style="background:var(--c3);grid-column:1/-1"><span class="ic">📅</span><div><small>Đã chi trong tuần ('+parse(wm).toLocaleDateString("vi-VN",{day:"numeric",month:"numeric"})+' – '+parse(addD(wm,6)).toLocaleDateString("vi-VN",{day:"numeric",month:"numeric"})+')</small><b>'+money(wt)+'</b></div></div>';
   var pct=S.budget>0?Math.min(100,spentM/S.budget*100):0,over=S.budget>0&&spentM>S.budget;
   var h='<div class="grid">'+
-   '<div class="stat" style="background:var(--c2)"><span class="ic">💰</span><div><small>Số tiền hiện có (nghìn đồng)</small><input type="number" min="0" step="any" value="'+(S.bal||"")+'" placeholder="0" onchange="S.bal=+this.value||0;save();r1()"></div></div>'+
-   '<div class="stat" style="background:var(--c3)"><span class="ic">🎯</span><div><small>Chỉ tiêu tháng '+mo.slice(5)+'/'+mo.slice(0,4)+' (nghìn đồng)</small><input type="number" min="0" step="any" value="'+(S.budget||"")+'" placeholder="0" onchange="S.budget=+this.value||0;save();r1()"></div></div>'+
+   '<div class="stat" style="background:var(--c2)"><span class="ic">💰</span><div><small>Số tiền hiện có (nghìn đồng)</small><input type="text" inputmode="decimal" value="'+(S.bal||"")+'" placeholder="0" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="var r=calc(this.value,S.bal);if(r!==null)S.bal=r;save();r1()"></div></div>'+
+   '<div class="stat" style="background:var(--c3)"><span class="ic">🎯</span><div><small>Chỉ tiêu tháng '+mo.slice(5)+'/'+mo.slice(0,4)+' (nghìn đồng)</small><input type="text" inputmode="decimal" value="'+(S.budget||"")+'" placeholder="0" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="var r=calc(this.value,S.budget);if(r!==null)S.budget=r;save();r1()"></div></div>'+
    '<div class="stat" style="background:var(--c1)"><span class="ic">🌸</span><div><small>Đã chi tháng này</small><b'+(over?' style="color:var(--bad)"':'')+'>'+money(spentM)+'</b></div></div>'+
-   '<div class="stat" style="background:var(--c5)"><span class="ic">🧾</span><div><small>Tổng đã chi đến nay</small><b>'+money(spentAll)+'</b></div></div>'+wk+'</div>'+
+   '<div class="stat" style="background:var(--c5)"><span class="ic">🧾</span><div><small>Tổng đã chi đến nay</small><b>'+money(spentAll)+'</b></div></div></div>'+
    '<div class="card"><div style="display:flex;justify-content:space-between"><span>🎀 Còn lại trong chỉ tiêu tháng</span><b>'+(S.budget>0?money(S.budget-spentM):"—")+'</b></div>'+
    '<div class="bar"><i style="width:'+pct+'%;'+(over?'background:var(--bad)':'')+'"></i></div>'+
    '<div style="display:flex;justify-content:space-between;margin-top:10px"><span>👛 Tiền còn lại sau khi trừ chi tiêu</span><b'+(left<0?' style="color:var(--bad)"':'')+'>'+money(left)+'</b></div></div>';
   /* chart 7 ngày */
   var ds=[],mx=1;for(var i=6;i>=0;i--){var d=addD(eDate,-i),t=dayTotal(d);ds.push([d,t]);if(t>mx)mx=t}
-  h+='<div class="card"><h2>📊 7 ngày gần nhất</h2><div class="chart">'+ds.map(function(x,i){var n=parse(x[0]).getDay();return '<div class="'+(i==6?"cur":"")+'" title="'+money(x[1])+'"><span style="height:'+Math.max(4,x[1]/mx*80)+'px"></span>'+(n==0?"CN":"T"+(n+1))+'</div>'}).join("")+'</div></div>';
+  var s7=ds.reduce(function(a,x){return a+x[1]},0),wr=parse(wm).toLocaleDateString("vi-VN",{day:"numeric",month:"numeric"})+" – "+parse(addD(wm,6)).toLocaleDateString("vi-VN",{day:"numeric",month:"numeric"});
+  h+='<div class="card"><h2>📊 7 ngày gần nhất</h2><div class="chart">'+ds.map(function(x,i){var n=parse(x[0]).getDay();return '<div class="'+(i==6?"cur":"")+'" title="'+money(x[1])+'"><span style="height:'+Math.max(4,x[1]/mx*80)+'px"></span>'+(n==0?"CN":"T"+(n+1))+'</div>'}).join("")+'</div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line2)"><span>📅 Đã chi trong tuần ('+wr+')</span><b>'+money(wt)+'</b></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;color:var(--mute)"><span>Tổng 7 ngày gần nhất</span><b>'+money(s7)+'</b></div></div>';
   h+='<div class="card"><div class="nav"><button class="btn" onclick="eDate=addD(eDate,-1);r1()" aria-label="Ngày trước">‹</button><div class="lab"><input type="date" value="'+eDate+'" onchange="if(this.value){eDate=this.value;r1()}"></div><button class="btn" onclick="eDate=addD(eDate,1);r1()" aria-label="Ngày sau">›</button></div>';
   h+='<h2>'+(eDate==today?"Hôm nay":"Ngày "+parse(eDate).toLocaleDateString("vi-VN"))+' · '+money(dayTotal(eDate))+'</h2>';
   if(!S.cats.length)h+='<div class="empty">Chưa có mục nào. Thêm mục đầu tiên bên dưới, mục sẽ tự hiện ở mọi ngày.</div>';
-  S.cats.forEach(function(c,i){var v=(S.exp[eDate]||{})[c.id];h+='<div class="row"><span class="em" style="'+bg(i)+'">'+(c.e||"🌼")+'</span><span class="n">'+esc(c.name)+'</span><label class="unit"><input type="number" min="0" step="any" placeholder="0" value="'+(v||"")+'" onchange="setE('+i+',this.value)" aria-label="'+esc(c.name)+' (nghìn đồng)">k</label></div>'});
-  h+='<div class="empty">Đơn vị: nghìn đồng (nhập 50 = 50.000đ). Mục đã thêm sẽ tự hiện ở mọi ngày.</div></div>';
+  S.cats.forEach(function(c,i){var v=(S.exp[eDate]||{})[c.id];h+='<div class="row"><span class="em" style="'+bg(i)+'">'+(c.e||"🌼")+'</span><span class="n">'+esc(c.name)+'</span><label class="unit"><input type="text" inputmode="decimal" id="e'+i+'" placeholder="0" value="'+(v||"")+'" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="setE('+i+',this.value)" aria-label="'+esc(c.name)+' (nghìn đồng)">k</label></div>'});
+  h+='<div class="empty">Đơn vị: nghìn đồng (nhập 50 = 50.000đ). Mục đã thêm sẽ tự hiện ở mọi ngày. Có thể gõ phép tính bằng bàn phím, ví dụ 25+30+15 rồi bấm Enter.</div></div>';
   var days=Object.keys(S.exp).filter(function(d){return dayTotal(d)>0}).sort().reverse();
   h+='<div class="card"><h2>🗂️ Các ngày đã ghi</h2><div class="hist">'+(days.length?days.map(function(d){return '<div class="row"><span class="n">'+parse(d).toLocaleDateString("vi-VN")+'</span><b>'+money(dayTotal(d))+'</b><button class="btn" onclick="eDate=\''+d+'\';r1();scrollTo(0,0)">Mở</button></div>'}).join(""):'<div class="empty">Chưa có ngày nào được ghi.</div>')+'</div></div>';
   h+='<div class="card"><h2>🧩 Quản lý mục chi tiêu</h2><div class="add" style="margin-top:0"><input type="text" id="nc" placeholder="Tên mục mới" onkeydown="if(event.key===\'Enter\')addCat()"><button class="btn p" onclick="addCat()">Thêm</button></div>'+picker(EC,ce,"setCe")+'<div style="margin-top:8px">'+S.cats.map(function(c,i){return '<div class="row"><button class="em" style="border:0;cursor:pointer;'+bg(i)+'" onclick="cycEm('+i+')" title="Đổi biểu tượng" aria-label="Đổi biểu tượng">'+(c.e||"🌼")+'</button><input type="text" style="flex:1" value="'+esc(c.name)+'" onchange="renCat('+i+',this.value)" aria-label="Tên mục">'+(pend==c.id?'<button class="btn" style="color:var(--bad)" onclick="delCat('+i+')">Xóa?</button>':'<button class="x" onclick="delCat('+i+')" aria-label="Xóa mục" title="Xóa mục">×</button>')+'</div>'}).join("")+'</div><div class="empty">Chọn biểu tượng rồi bấm Thêm để tạo mục mới. Sửa tên trực tiếp, bấm biểu tượng để đổi, bấm × rồi bấm "Xóa?" để xóa. Thay đổi áp dụng cho mọi ngày.</div></div>';
   document.getElementById("v1").innerHTML=h;
 }
 function setCe(e){ce=e;var n=document.getElementById("nc").value;r1();document.getElementById("nc").value=n}
-function setE(i,v){var id=S.cats[i].id;S.exp[eDate]=S.exp[eDate]||{};S.exp[eDate][id]=+v||0;save();r1()}
+function calc(t,cur){t=String(t).trim().replace(/,/g,".").replace(/[x×]/gi,"*").replace(/\s+/g,"");if(!t)return 0;if(t.charAt(0)=="+")t=cur+t;if(!/^[0-9+\-*\/.()]+$/.test(t))return null;try{var r=Function("return ("+t+")")();return isFinite(r)?Math.max(0,Math.round(r*100)/100):null}catch(e){return null}}
+function setE(i,v){var id=S.cats[i].id;S.exp[eDate]=S.exp[eDate]||{};var cur=+S.exp[eDate][id]||0,r=calc(v,cur);S.exp[eDate][id]=r===null?cur:r;save();r1()}
 function addCat(){var n=document.getElementById("nc").value.trim();if(!n)return;S.cats.push({id:"c"+Date.now(),name:n,e:ce});save();r1()}
 function cycEm(i){var j=EC.indexOf(S.cats[i].e);S.cats[i].e=EC[(j+1)%EC.length];save();r1()}
 function renCat(i,v){v=v.trim();if(v){S.cats[i].name=v;save()}r1()}
@@ -194,9 +212,10 @@ function pLabel(){
 function pShift(n){var d=parse(pDate);if(pMode=="d")d.setDate(d.getDate()+n);else if(pMode=="w")d.setDate(d.getDate()+7*n);else{d.setDate(1);d.setMonth(d.getMonth()+n)}pDate=fmt(d);r2()}
 function setPe(e){pe=e;var n=document.getElementById("np").value;r2();document.getElementById("np").value=n}
 function r2(){
-  var names={d:"☀️ Ngày",w:"🌿 Tuần",m:"🌙 Tháng",c:"🧳 Khác"};
-  var h='<div class="sub">'+["d","w","m","c"].map(function(k){return '<button class="'+(pMode==k?"on":"")+'" onclick="pMode=\''+k+'\';r2()">'+names[k]+'</button>'}).join("")+'</div>';
+  var names={d:"☀️ Ngày",w:"🌿 Tuần",m:"🌙 Tháng",c:"🧳 Khác",o:"🗓️ Tổng quan"};
+  var h='<div class="sub">'+["d","w","m","c","o"].map(function(k){return '<button class="'+(pMode==k?"on":"")+'" onclick="pMode=\''+k+'\';r2()">'+names[k]+'</button>'}).join("")+'</div>';
   var icon={d:"☀️",w:"🌿",m:"🌙"}[pMode];
+  if(pMode=="o"){document.getElementById("v2").innerHTML=h+ov();return}
   if(pMode!="c"){
     h+='<div class="nav"><button class="btn" onclick="pShift(-1)" aria-label="Trước">‹</button><div class="lab">'+pLabel()+'</div><button class="btn" onclick="pShift(1)" aria-label="Sau">›</button><button class="btn" onclick="pDate=today;r2()">Nay</button></div>';
   }else{
@@ -209,16 +228,31 @@ function r2(){
     h+=prog();
     if(pMode=="d"||pMode=="w")h+=lst("!p","⭐","Việc ưu tiên","Việc quan trọng nhất (nên tối đa 3)");
     h+=lst("",pMode=="c"||pMode=="m"?icon:"📝",pMode=="c"?esc(pCustom):"Việc cần làm","Thêm việc");
+    if(pMode!="c")h+=paper();
     if(pMode=="c")h+='<div style="margin-bottom:14px"><button class="btn" onclick="delPlan()">'+(pendP==pCustom?"Bấm lần nữa để xóa":"Xóa kế hoạch này")+'</button></div>';
   }else h+='<div class="empty">Tạo một kế hoạch ở trên để bắt đầu 🌈</div>';
   document.getElementById("v2").innerHTML=h;
 }
 function lst(s,ic,title,ph){
-  var L=S.plans[pKey()+s]||[],dn=L.filter(function(t){return t.done}).length;
-  var h='<div class="card"'+(s?' style="background:var(--c5)"':'')+'><h2>'+ic+' '+title+' · '+dn+'/'+L.length+' xong'+(L.length&&dn==L.length?' 🎉':'')+'</h2>';
+  var L=S.plans[pKey()+s]||[],hs=Math.round(L.reduce(function(a,t){return a+(+t.h||0)},0)*100)/100,dn=L.filter(function(t){return t.done}).length;
+  var h='<div class="card"'+(s?' style="background:var(--c5)"':'')+'><h2>'+ic+' '+title+' · '+dn+'/'+L.length+' xong'+(hs?' · ⏱ '+hs+' giờ':'')+(L.length&&dn==L.length?' 🎉':'')+'</h2>';
   if(L.length)h+='<div class="bar" style="margin:0 0 8px"><i style="width:'+(dn/L.length*100)+'%"></i></div>';else h+='<div class="empty">Chưa có việc nào ✨</div>';
-  L.forEach(function(t,i){h+='<div class="row '+(t.done?"done":"")+'"><input type="checkbox" '+(t.done?"checked":"")+' onchange="tg(\''+s+'\','+i+')" aria-label="Hoàn thành"><span class="n">'+esc(t.t)+'</span><button class="x" onclick="dt(\''+s+'\','+i+')" aria-label="Xóa việc">×</button></div>'});
+  L.forEach(function(t,i){h+=`<div class="row ${t.done?"done":""}"><input type="checkbox" ${t.done?"checked":""} onchange="tg('${s}',${i})" aria-label="Hoàn thành"><input type="text" class="tin n" value="${esc(t.t)}" onchange="rn('${s}',${i},this.value)" aria-label="Tên việc"><label class="unit"><input type="text" inputmode="decimal" placeholder="0" value="${t.h||""}" onchange="sh('${s}',${i},this.value)" aria-label="Số giờ" style="width:52px">giờ</label><button class="x" onclick="dt('${s}',${i})" aria-label="Xóa việc">×</button></div>`});
   return h+'<div class="add"><input type="text" id="nt'+s+'" placeholder="'+ph+'" onkeydown="if(event.key===\'Enter\')at(\''+s+'\')"><button class="btn p" onclick="at(\''+s+'\')">Thêm</button></div></div>'}
+function rn(s,i,v){v=v.trim();if(v){S.plans[pKey()+s][i].t=v;save()}r2()}
+function sh(s,i,v){var t=S.plans[pKey()+s][i],r=calc(v,+t.h||0);if(r!==null)t.h=r;save();r2()}
+function tots(k){var tt=0,td=0,hr=0,c=k.charAt(0);(c=="d"||c=="w"?["","!p"]:[""]).forEach(function(x){(S.plans[k+x]||[]).forEach(function(t){tt++;if(t.done)td++;hr+=(+t.h||0)})});return{tt:tt,td:td,hr:Math.round(hr*100)/100}}
+function setNote(v){S.notes[pKey()]=v;save()}
+function paper(){var k=pKey(),lab=pMode=="d"?"ngày":pMode=="w"?"tuần":"tháng";
+  return `<div class="card"><h2>📝 Ghi chú ${lab} này</h2><textarea class="paper" placeholder="${pMode=="d"?"Hôm nay thế nào? Viết lại điều cần nhớ…":"Viết lại điều cần nhớ…"}" oninput="setNote(this.value)">${esc(S.notes[k]||"")}</textarea></div>`}
+function ov(){
+  var d0=parse(pDate),y=d0.getFullYear(),m=d0.getMonth(),lead=(new Date(y,m,1).getDay()+6)%7,nd=new Date(y,m+1,0).getDate(),TT=0,TD=0,TH=0,ND=0,cells="";
+  ["T2","T3","T4","T5","T6","T7","CN"].forEach(function(n){cells+=`<div class="dow">${n}</div>`});
+  for(var i=0;i<lead;i++)cells+="<div></div>";
+  for(var d=1;d<=nd;d++){var ds=y+"-"+p2(m+1)+"-"+p2(d),t=tots("d:"+ds),note=S.notes["d:"+ds];TT+=t.tt;TD+=t.td;TH+=t.hr;if(t.tt)ND++;
+    var c=!t.tt?"var(--card)":t.td==t.tt?"var(--c2)":t.td>0?"var(--c5)":"var(--c1)";
+    cells+=`<button class="dcell${ds==today?" today":""}" style="background:${c}" onclick="pMode='d';pDate='${ds}';r2();scrollTo(0,0)" aria-label="Ngày ${d}"><b>${d}</b>${t.tt?`<span>${t.td}/${t.tt}</span>`:""}${t.hr?`<span>⏱${t.hr}h</span>`:""}${note?"<span>📝</span>":""}</button>`}
+  return `<div class="nav"><button class="btn" onclick="pShift(-1)" aria-label="Tháng trước">‹</button><div class="lab">Tháng ${p2(m+1)}/${y}</div><button class="btn" onclick="pShift(1)" aria-label="Tháng sau">›</button><button class="btn" onclick="pDate=today;r2()">Nay</button></div><div class="card"><div class="cal">${cells}</div><div class="lg"><span><i style="background:var(--c1)"></i>Chưa làm</span><span><i style="background:var(--c5)"></i>Đang làm</span><span><i style="background:var(--c2)"></i>Xong hết</span><span>Bấm vào ngày để mở</span></div></div><div class="card"><h2>📊 Tổng quan tháng ${m+1}</h2><div class="row"><span class="em" style="background:var(--c2)">✅</span><span class="n">Việc đã xong</span><b>${TD}/${TT}</b></div><div class="row"><span class="em" style="background:var(--c5)">⏱️</span><span class="n">Tổng giờ đã xếp</span><b>${Math.round(TH*100)/100} giờ</b></div><div class="row"><span class="em" style="background:var(--c3)">📅</span><span class="n">Số ngày có kế hoạch</span><b>${ND}/${nd}</b></div></div>`}
 function at(s){var t=document.getElementById("nt"+s).value.trim();if(!t)return;var k=pKey()+s;(S.plans[k]=S.plans[k]||[]).push({t:t,done:false});save();r2()}
 function tg(s,i){var L=S.plans[pKey()+s];L[i].done=!L[i].done;save();r2()}
 function dt(s,i){S.plans[pKey()+s].splice(i,1);save();r2()}
@@ -230,8 +264,8 @@ var sub=null,msg3="",ES=["💻","🌐","💼","📈","📊","🗄️","🔐","�
 function uid(){return "i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function idb(){return DB||(DB=new Promise(function(res,rej){var r=indexedDB.open("sotay-files",1);r.onupgradeneeded=function(){r.result.createObjectStore("f")};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}}))}
 function fput(id,b){return idb().then(function(d){return new Promise(function(res,rej){var t=d.transaction("f","readwrite");t.objectStore("f").put(b,id);t.oncomplete=res;t.onerror=function(){rej(t.error)}})})}
-function fget(id){return idb().then(function(d){return new Promise(function(res,rej){var q=d.transaction("f").objectStore("f").get(id);q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})})}
-function fdel(id){return idb().then(function(d){d.transaction("f","readwrite").objectStore("f").delete(id)}).catch(function(){})}
+function fgetLocal(id){return idb().then(function(d){return new Promise(function(res,rej){var q=d.transaction("f").objectStore("f").get(id);q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})})}
+function fdel(id){cloudDel(id);return idb().then(function(d){d.transaction("f","readwrite").objectStore("f").delete(id)}).catch(function(){})}
 function curSub(){return S.subs.filter(function(x){return x.id==sub})[0]}
 function sz(n){return n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB"}
 function setSe(e){se=e;var n=document.getElementById("ns").value;r3();document.getElementById("ns").value=n}
@@ -269,7 +303,7 @@ document.addEventListener("keydown",function(e){if(!document.getElementById("lb"
 function cs_ren(v){v=v.trim();if(v){curSub().name=v;save()}r3()}
 function addLink(){var u=document.getElementById("dl").value.trim(),n=document.getElementById("dn").value.trim();if(!u)return;if(!/^https?:\/\//i.test(u))u="https://"+u;try{var q=new URL(u);if(q.protocol!="https:"&&q.protocol!="http:")throw 0}catch(e){msg3="Link chưa đúng, hãy kiểm tra lại.";r3();return}S.items.push({id:uid(),sid:sub,type:"link",name:n,url:u});save();msg3="";r3()}
 function addFiles(inp,type){var fs=[].slice.call(inp.files),n=document.getElementById(type=="img"?"di":"dn").value.trim(),sid=sub;if(!fs.length)return;document.getElementById(type=="img"?"m3b":"m3").textContent="Đang lưu…";
-  Promise.all(fs.map(function(f){var id=uid();return fput(id,f).then(function(){S.items.push({id:id,sid:sid,type:type,name:(fs.length==1&&n)?n:f.name,fname:f.name,size:f.size})})})).then(function(){save();msg3="";if(sub==sid)r3()}).catch(function(){save();msg3="Không lưu được một số file (bộ nhớ trình duyệt đầy hoặc bị chặn).";if(sub==sid)r3()})}
+  Promise.all(fs.map(function(f){var id=uid();return fput(id,f).then(function(){var it={id:id,sid:sid,type:type,name:(fs.length==1&&n)?n:f.name,fname:f.name,size:f.size};S.items.push(it);cloudPut(id,f,it)})})).then(function(){save();msg3="";if(sub==sid)r3()}).catch(function(){save();msg3="Không lưu được một số file (bộ nhớ trình duyệt đầy hoặc bị chặn).";if(sub==sid)r3()})}
 function openF(id){var it=S.items.filter(function(x){return x.id==id})[0];fget(id).then(function(b){if(!b){msg3="Không tìm thấy file này trên thiết bị.";r3();return}var u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=it.fname||it.name;a.target="_blank";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}).catch(function(){msg3="Không mở được file.";r3()})}
 function delItem(id){if(pend!=id){pend=id;r3();return}pend=null;var it=S.items.filter(function(x){return x.id==id})[0];if(it&&it.type!="link")fdel(id);S.items=S.items.filter(function(x){return x.id!=id});save();r3()}
 function delSub(){var c=curSub();if(pend!=c.id){pend=c.id;r3();return}pend=null;S.items.filter(function(x){return x.sid==c.id&&x.type!="link"}).forEach(function(x){fdel(x.id)});S.items=S.items.filter(function(x){return x.sid!=c.id});S.subs=S.subs.filter(function(x){return x.id!=c.id});sub=null;save();r3()}
@@ -292,16 +326,65 @@ function importData(inp){
     var d=JSON.parse(t);if(!d||!d.S)throw 0;
     var jobs=Object.keys(d.files||{}).map(function(id){return fput(id,urlToBlob(d.files[id]))});
     return Promise.all(jobs).then(function(){
-      S=Object.assign({look:"bento",bal:0,budget:0,cats:[],exp:{},plans:{},customs:[],subs:[],items:[]},d.S);save();applyLook();bkMsg("Đã khôi phục xong. Dữ liệu trên thiết bị này đã được thay bằng bản sao lưu.")})
+      S=Object.assign({look:"bento",bal:0,budget:0,cats:[],exp:{},plans:{},customs:[],subs:[],items:[],free:{},notes:{}},d.S);save();applyLook();bkMsg("Đã khôi phục xong. Dữ liệu trên thiết bị này đã được thay bằng bản sao lưu.")})
   }).catch(function(){bkMsg("File không đúng định dạng hoặc bị lỗi, chưa thay đổi gì.")});inp.value=""}
 
 function prog(){var tt=0,td=0,ss=(pMode=="d"||pMode=="w")?["","!p"]:[""];ss.forEach(function(x){var A=S.plans[pKey()+x]||[];tt+=A.length;td+=A.filter(function(t){return t.done}).length});
   var p=tt?Math.round(td/tt*100):0,C=2*Math.PI*34,m=!tt?"Thêm việc đầu tiên nhé ✨":p==100?"Hoàn thành tất cả! 🎉":p>=50?"Gần xong rồi, cố lên! 💪":p>0?"Đã bắt đầu rồi, tuyệt! 🌱":"Bắt đầu thôi nào 🌈";
   return `<div class="card" style="display:flex;align-items:center;gap:16px"><svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="Hoàn thành ${p}%"><circle cx="44" cy="44" r="34" fill="none" stroke="var(--line)" stroke-width="10"/><circle cx="44" cy="44" r="34" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${p?C*p/100:0} ${C}" transform="rotate(-90 44 44)" style="transition:stroke-dasharray .6s"/><text x="44" y="50" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)" font-family="inherit">${p}%</text></svg><div><b>Tỷ lệ hoàn thành</b><div class="empty" style="padding:2px 0">${td}/${tt} việc xong</div><div>${m}</div></div></div>`}
+
+/* ---------- ĐỒNG BỘ (Supabase) ---------- */
+var sb=null,user=null,SST="",pt;
+function fget(id){return fgetLocal(id).then(function(b){return b||cloudGet(id)})}
+function setStat(t){SST=t;var e=document.getElementById("sst");if(e)e.textContent=t}
+function viErr(m){return /Invalid login/i.test(m)?"Sai email hoặc mật khẩu.":/not confirmed/i.test(m)?"Email chưa được xác nhận. Hãy mở email để xác nhận.":/already registered/i.test(m)?"Email này đã có tài khoản, hãy đăng nhập.":m}
+function mergeDef(r){return Object.assign({look:"bento",bal:0,budget:0,cats:[],exp:{},plans:{},customs:[],subs:[],items:[],free:{},notes:{}},r)}
+function refreshAll(){applyLook();["1","2","3"].forEach(function(i){if(!document.getElementById("v"+i).hidden)window["r"+i]()})}
+function renderSync(){
+  var el=document.getElementById("sync");if(!el)return;var h="<h2>☁️ Đồng bộ qua tài khoản</h2>";
+  if(!SB_URL||!SB_KEY)h+='<div class="empty">Chưa kết nối dịch vụ đồng bộ. Hiện dữ liệu chỉ lưu trên thiết bị này (dùng nút Sao lưu ở trên nếu cần chuyển).</div>';
+  else if(!sb)h+='<div class="empty">Không tải được dịch vụ đồng bộ. Hãy kiểm tra kết nối mạng rồi tải lại trang.</div>';
+  else if(user)h+=`<div>Đã đăng nhập: <b>${esc(user.email||"")}</b></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn p" onclick="syncNow()">🔄 Đồng bộ ngay</button><button class="btn" onclick="doOut()">Đăng xuất</button></div><div class="empty" id="sst">${esc(SST)}</div>`;
+  else h+=`<div class="empty" style="padding-top:0">Không bắt buộc. Đăng nhập để dữ liệu tự đồng bộ giữa điện thoại và máy tính.</div><input type="text" id="se" placeholder="Email" autocomplete="email" style="width:100%;margin-bottom:8px"><input type="password" id="sp" placeholder="Mật khẩu (ít nhất 6 ký tự)" autocomplete="current-password" style="width:100%;margin-bottom:10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:14px;padding:8px 10px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" onclick="doAuth('in')">Đăng nhập</button><button class="btn" onclick="doAuth('up')">Tạo tài khoản</button></div><div class="empty" id="sst">${esc(SST)}</div>`;
+  el.innerHTML=h}
+async function doAuth(mode){
+  var e=document.getElementById("se").value.trim(),p=document.getElementById("sp").value;
+  if(!e||p.length<6){setStat("Nhập email và mật khẩu (ít nhất 6 ký tự).");return}
+  setStat("Đang xử lý…");
+  try{var r=mode=="up"?await sb.auth.signUp({email:e,password:p,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email:e,password:p});
+    if(r.error){setStat(viErr(r.error.message));return}
+    if(mode=="up"&&!r.data.session)setStat("Đã tạo tài khoản. Hãy mở email để xác nhận, rồi quay lại đăng nhập.")
+  }catch(x){setStat("Không kết nối được. Kiểm tra mạng.")}}
+async function doOut(){try{await sb.auth.signOut()}catch(e){}SST="";}
+function syncNow(){syncPull()}
+async function syncPull(){
+  if(!sb||!user)return;setStat("Đang đồng bộ…");
+  try{var q=await sb.from("user_data").select("data").eq("user_id",user.id).maybeSingle();
+    if(q.error){setStat("Lỗi đồng bộ: "+q.error.message);return}
+    if(!q.data){await syncPush();syncFiles();return}
+    var r=q.data.data||{},rt=r.ut||0,lt=S.ut||0;
+    if(rt>lt){S=mergeDef(r);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}refreshAll();setStat("Đã tải dữ liệu mới từ tài khoản ("+new Date().toLocaleTimeString("vi-VN")+")")}
+    else if(rt<lt)await syncPush();
+    else setStat("Đã đồng bộ ("+new Date().toLocaleTimeString("vi-VN")+")");
+    syncFiles()
+  }catch(x){setStat("Không kết nối được. Dữ liệu vẫn lưu trên máy này.")}}
+async function syncPush(){
+  if(!sb||!user)return;
+  try{var r=await sb.from("user_data").upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()});setStat(r.error?"Lỗi đồng bộ: "+r.error.message:"Đã đồng bộ ("+new Date().toLocaleTimeString("vi-VN")+")")}catch(x){setStat("Không kết nối được. Dữ liệu vẫn lưu trên máy này.")}}
+function schedPush(){if(!sb||!user)return;clearTimeout(pt);pt=setTimeout(syncPush,1500)}
+function cloudPut(id,blob,it){if(!sb||!user)return;sb.storage.from("tai-lieu").upload(user.id+"/"+id,blob,{upsert:true,contentType:blob.type||"application/octet-stream"}).then(function(r){if(!r.error){it.cloud=true;save()}}).catch(function(){})}
+async function cloudGet(id){if(!sb||!user)return null;try{var r=await sb.storage.from("tai-lieu").download(user.id+"/"+id);if(r.error||!r.data)return null;await fput(id,r.data);return r.data}catch(e){return null}}
+function cloudDel(id){if(!sb||!user)return;try{sb.storage.from("tai-lieu").remove([user.id+"/"+id]).catch(function(){})}catch(e){}}
+function syncFiles(){S.items.filter(function(x){return x.type!="link"&&!x.cloud}).forEach(function(x){fgetLocal(x.id).then(function(b){if(b)cloudPut(x.id,b,x)}).catch(function(){})})}
+function syncInit(){
+  if(SB_URL&&SB_KEY&&window.supabase){try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){sb=null}}
+  if(sb)sb.auth.onAuthStateChange(function(ev,sess){var u=sess?sess.user:null,was=user&&u&&user.id==u.id;user=u;setTimeout(function(){renderSync();if(user&&!was)syncPull()},0)});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden&&user)syncPull()});
+  renderSync()}
 var hr=new Date().getHours();
 document.getElementById("hi").textContent=(hr<11?"Chào buổi sáng":hr<18?"Chào buổi chiều":"Chào buổi tối")+" 🌷";
 document.getElementById("dt").textContent=new Date().toLocaleDateString("vi-VN",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-applyLook();tab(0);
+applyLook();tab(0);syncInit();
 </script>
 </body>
 </html>
